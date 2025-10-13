@@ -1,12 +1,16 @@
 class RecipesController < ApplicationController
-  before_action :set_recipe, only: %i[ show edit update destroy ]
+  # Solo ver es público; crear/editar/borrar requiere login
+  before_action :authenticate_user!, except: [:index, :show]
+  before_action :set_recipe, only: [:show, :edit, :update, :destroy]
+  before_action :authorize_owner!, only: [:edit, :update, :destroy]
 
-  # GET /recipes or /recipes.json
+  # GET /recipes
   def index
-    @recipes = Recipe.all
+    # Opcional: ?mine=1 muestra solo las mías si estoy logueado
+    @recipes = params[:mine].present? && user_signed_in? ? current_user.recipes : Recipe.all
   end
 
-  # GET /recipes/1 or /recipes/1.json
+  # GET /recipes/1
   def show
   end
 
@@ -19,9 +23,10 @@ class RecipesController < ApplicationController
   def edit
   end
 
-  # POST /recipes or /recipes.json
+  # POST /recipes
   def create
-    @recipe = Recipe.new(recipe_params)
+    # 👇 clave: la receta nace del usuario logueado (no desde params)
+    @recipe = current_user.recipes.build(recipe_params)
 
     respond_to do |format|
       if @recipe.save
@@ -34,7 +39,7 @@ class RecipesController < ApplicationController
     end
   end
 
-  # PATCH/PUT /recipes/1 or /recipes/1.json
+  # PATCH/PUT /recipes/1
   def update
     respond_to do |format|
       if @recipe.update(recipe_params)
@@ -47,10 +52,9 @@ class RecipesController < ApplicationController
     end
   end
 
-  # DELETE /recipes/1 or /recipes/1.json
+  # DELETE /recipes/1
   def destroy
     @recipe.destroy!
-
     respond_to do |format|
       format.html { redirect_to recipes_path, notice: "Recipe was successfully destroyed.", status: :see_other }
       format.json { head :no_content }
@@ -58,14 +62,19 @@ class RecipesController < ApplicationController
   end
 
   private
-    # Use callbacks to share common setup or constraints between actions.
-    def set_recipe
-      @recipe = Recipe.find(params.expect(:id))
-    end
 
-    # Only allow a list of trusted parameters through.
-    def recipe_params
-  params.require(:recipe).permit(:title, :cook_time, :difficulty, :instructions)
-    end
+  def set_recipe
+    # Fix del bug: expect -> []
+    @recipe = Recipe.find(params[:id])
+  end
 
+  # Solo dueño puede editar/actualizar/borrar
+  def authorize_owner!
+    redirect_to @recipe, alert: "No tienes permiso." unless @recipe.user == current_user
+  end
+
+  # ¡Importante! No permitir :user_id aquí
+  def recipe_params
+    params.require(:recipe).permit(:title, :cook_time, :difficulty, :instructions, :image)
+  end
 end
